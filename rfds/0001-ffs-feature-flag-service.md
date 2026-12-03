@@ -370,3 +370,12 @@ from the text above:
 - **Not verified:** the Docker image was not built (no Docker daemon access
   in the implementation environment). The static build command it uses was
   checked outside Docker.
+
+## Amendments
+
+- **2026-12-03: HTTP routing uses gin.** Following review, `internal/server`
+  uses `github.com/gin-gonic/gin` v1.12.0 (release mode, `gin.Recovery`)
+  instead of `net/http`'s `ServeMux`. Behaviour is unchanged: same routes,
+  signed `405` on `/v0/features`, CORS preflight, and `path` labels from
+  gin's matched route (`other` when none matched). Updated by Dependabot
+  with the other Go modules.

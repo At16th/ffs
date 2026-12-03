@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/At16th/ffs/internal/flags"
+	"github.com/gin-gonic/gin"
 )
 
 // Request limits for untrusted input.
@@ -87,15 +88,15 @@ func (s *Server) Reload(path string) (*flags.Config, error) {
 
 // Handler returns the HTTP handler for all ffs endpoints.
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/v0/features", s.cors(s.features))
-	mux.HandleFunc("/.well-known/ffs-keys", s.cors(s.keys))
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Write([]byte("ok\n"))
-	})
-	mux.Handle("/metrics", s.metrics.handler())
-	return s.instrument(mux)
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	r.Use(gin.Recovery(), s.instrument)
+	// Any, so the handlers answer OPTIONS preflight and a signed 405 themselves
+	r.Any("/v0/features", s.cors, s.features)
+	r.Any("/.well-known/ffs-keys", s.cors, s.keys)
+	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok\n") })
+	r.GET("/metrics", gin.WrapH(s.metrics.handler()))
+	return r
 }
 
 type featuresResponse struct {
@@ -104,7 +105,8 @@ type featuresResponse struct {
 	Features    map[string]flags.Result `json:"features"`
 }
 
-func (s *Server) features(w http.ResponseWriter, r *http.Request) {
+func (s *Server) features(c *gin.Context) {
+	w, r := c.Writer, c.Request
 	cfg := s.Config()
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET, OPTIONS")
@@ -197,7 +199,8 @@ func parseQuery(raw string) (ids []string, subject string, attrs map[string]stri
 	return ids, subject, attrs, nil
 }
 
-func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
+func (s *Server) keys(c *gin.Context) {
+	w, r := c.Writer, c.Request
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET, OPTIONS")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -209,31 +212,27 @@ func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
 }
 
 // cors adds CORS headers for allowed origins and answers preflight requests.
-func (s *Server) cors(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		origins := s.Config().CORSOrigins
-		origin := r.Header.Get("Origin")
-		h := w.Header()
-		if len(origins) > 0 {
-			h.Add("Vary", "Origin")
+func (s *Server) cors(c *gin.Context) {
+	origins := s.Config().CORSOrigins
+	origin := c.GetHeader("Origin")
+	h := c.Writer.Header()
+	if len(origins) > 0 {
+		h.Add("Vary", "Origin")
+	}
+	allowed := origin != "" && (slices.Contains(origins, "*") || slices.Contains(origins, origin))
+	if allowed {
+		if slices.Contains(origins, "*") {
+			h.Set("Access-Control-Allow-Origin", "*")
+		} else {
+			h.Set("Access-Control-Allow-Origin", origin)
 		}
-		allowed := origin != "" && (slices.Contains(origins, "*") || slices.Contains(origins, origin))
+		h.Set("Access-Control-Expose-Headers", "Signature, Signature-Input, Content-Digest")
+	}
+	if c.Request.Method == http.MethodOptions {
 		if allowed {
-			if slices.Contains(origins, "*") {
-				h.Set("Access-Control-Allow-Origin", "*")
-			} else {
-				h.Set("Access-Control-Allow-Origin", origin)
-			}
-			h.Set("Access-Control-Expose-Headers", "Signature, Signature-Input, Content-Digest")
+			h.Set("Access-Control-Allow-Methods", "GET")
+			h.Set("Access-Control-Max-Age", "600")
 		}
-		if r.Method == http.MethodOptions {
-			if allowed {
-				h.Set("Access-Control-Allow-Methods", "GET")
-				h.Set("Access-Control-Max-Age", "600")
-			}
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next(w, r)
+		c.AbortWithStatus(http.StatusNoContent)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -85,34 +86,20 @@ func (c *featureCollector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(descInfo, prometheus.GaugeValue, 1, cfg.Version)
 }
 
-type statusRecorder struct {
-	http.ResponseWriter
-	code int
-}
-
-func (r *statusRecorder) WriteHeader(code int) {
-	r.code = code
-	r.ResponseWriter.WriteHeader(code)
-}
-
-var routes = map[string]bool{"/v0/features": true, "/.well-known/ffs-keys": true, "/healthz": true, "/metrics": true}
-
 // instrument counts requests and writes an access log. The query string is
 // never logged, as it may carry subject and attribute values.
-func (s *Server) instrument(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		rec := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
-		next.ServeHTTP(rec, r)
-		path := r.URL.Path
-		if !routes[path] {
-			path = "other"
-		}
-		s.metrics.requests.WithLabelValues(path, strconv.Itoa(rec.code)).Inc()
-		if path != "/metrics" && path != "/healthz" {
-			s.log.LogAttrs(r.Context(), slog.LevelInfo, "request",
-				slog.String("method", r.Method), slog.String("path", path),
-				slog.Int("code", rec.code), slog.Duration("duration", time.Since(start)))
-		}
-	})
+func (s *Server) instrument(c *gin.Context) {
+	start := time.Now()
+	c.Next()
+	path := c.FullPath()
+	if path == "" {
+		path = "other"
+	}
+	code := c.Writer.Status()
+	s.metrics.requests.WithLabelValues(path, strconv.Itoa(code)).Inc()
+	if path != "/metrics" && path != "/healthz" {
+		s.log.LogAttrs(c.Request.Context(), slog.LevelInfo, "request",
+			slog.String("method", c.Request.Method), slog.String("path", path),
+			slog.Int("code", code), slog.Duration("duration", time.Since(start)))
+	}
 }
