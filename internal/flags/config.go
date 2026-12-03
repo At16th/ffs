@@ -18,6 +18,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// DefaultCacheMaxAge applies when ffs.cache_max_age is not set.
+const DefaultCacheMaxAge = 30 * time.Second
+
 // Config is a validated, immutable ffs config.
 type Config struct {
 	// Version is the first 16 hex chars of sha256 over the raw file bytes.
@@ -222,9 +225,11 @@ func Parse(b []byte) (*Config, error) {
 		} else {
 			cfg.Salt = *s.Salt
 		}
+		cfg.CacheMaxAge = DefaultCacheMaxAge
 		if s.CacheMaxAge != nil {
-			if s.CacheMaxAge.Duration < 0 {
-				add("ffs.cache_max_age: must not be negative")
+			// signatures expire after cache_max_age, so it needs whole seconds
+			if s.CacheMaxAge.Duration < time.Second {
+				add("ffs.cache_max_age: must be at least 1s")
 			}
 			cfg.CacheMaxAge = s.CacheMaxAge.Duration
 		}

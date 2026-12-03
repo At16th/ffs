@@ -51,6 +51,9 @@ func TestVersionChangesWithContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if a.CacheMaxAge != DefaultCacheMaxAge {
+		t.Errorf("default cache_max_age %v", a.CacheMaxAge)
+	}
 	if a.Version == b.Version {
 		t.Error("different bytes gave the same version")
 	}
@@ -101,6 +104,7 @@ func TestValidationFailures(t *testing.T) {
 		{"missing version", "ffs: { salt: s }\n", "ffs.version: missing"},
 		{"bad version", "ffs: { version: 1, salt: s }\n", "ffs.version: 1 is not supported"},
 		{"missing salt", "ffs: { version: 0 }\n", "ffs.salt: missing"},
+		{"cache_max_age under 1s", "ffs: { version: 0, salt: s, cache_max_age: 500ms }\n", "at least 1s"},
 		{"bad duration", "ffs: { version: 0, salt: s, cache_max_age: soon }\n", "not a duration"},
 		{"missing enabled", header + "features:\n  f: { rolledout: 2026-01-01 }\n", "features.f.enabled: missing"},
 		{"missing rolledout", header + "features:\n  f: { enabled: true }\n", "features.f.rolledout: missing"},
