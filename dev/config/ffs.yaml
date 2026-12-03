@@ -1,0 +1,70 @@
+# dummy config for local testing; every flag shows one behaviour
+ffs:
+  version: 0
+  salt: "dev-salt-not-a-secret"
+  cache_max_age: 10s
+  cors_origins: ["http://localhost:3000", "http://localhost:5173"]
+
+features:
+  dev_banner:
+    enabled: true
+    rolledout: 2026-01-01T00:00:00Z
+    description: "Plain on/off flag"
+    owner: "dev"
+
+  legacy_footer:
+    enabled: false
+    rolledout: 2026-01-01T00:00:00Z
+    description: "Kill switch: enabled false always wins"
+    owner: "dev"
+
+  old_promo:
+    enabled: true
+    rolledout: 2026-10-01T00:00:00Z
+    expires: 2026-11-30
+    description: "Expired flag (reason expired)"
+    owner: "dev"
+
+  scheduled_launch:
+    enabled: true
+    rolledout: 2027-06-01T00:00:00Z
+    description: "Not started yet (reason not_started)"
+    owner: "dev"
+
+  country_gate:
+    enabled: true
+    rolledout: 2026-01-01T00:00:00Z
+    description: "Targeting: try attr.country=IN&attr.app_version=4.2.0"
+    owner: "dev"
+    rules:
+      - attr: country
+        in: [IN, US]
+      - attr: app_version
+        semver_gte: 4.2.0
+
+  half_rollout:
+    enabled: true
+    rolledout: 2026-01-01T00:00:00Z
+    description: "Static 50% rollout; needs a subject"
+    owner: "dev"
+    rollout:
+      percentage: 50
+
+  search_ramp:
+    enabled: true
+    rolledout: 2026-01-01T00:00:00Z
+    description: "Linear ramp 0 to 100% over 2027; see ffs_feature_rollout_percentage"
+    owner: "dev"
+    rollout:
+      ramp: { from: 0, to: 100, start: 2027-01-01, end: 2028-01-01 }
+
+  checkout_ab:
+    enabled: true
+    rolledout: 2026-01-01T00:00:00Z
+    description: "A/B test inside a 20.5% rollout"
+    owner: "dev"
+    rollout:
+      percentage: 20.5
+    variants:
+      control: 50
+      treatment: 50
