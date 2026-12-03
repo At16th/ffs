@@ -112,7 +112,9 @@ func Verify(res *http.Response, req *http.Request, body []byte, keys map[string]
 	cfg := httpsign.NewVerifyConfig().
 		SetKeyID(*details.KeyID).
 		SetAllowedAlgs([]string{"ed25519"}).
-		SetVerifyCreated(false) // window checked above with our own skew
+		// window checked above with our own clock and skew
+		SetVerifyCreated(false).
+		SetRejectExpired(false)
 	v, err := httpsign.NewEd25519Verifier(pub, cfg, signedFields())
 	if err != nil {
 		return err
