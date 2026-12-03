@@ -1,6 +1,6 @@
 ---
 authors: debdut <debdut@at16th.com>
-state: published
+state: committed
 discussion:
 ---
 
@@ -341,3 +341,32 @@ targeting in scope, fractional percentages, proxy must keep the path,
 - RFC 8037 / RFC 7638, Ed25519 JWKs and thumbprints
 - github.com/yaronf/httpsign
 - Oxide RFD 1, Requests for Discussion
+
+## Outcome
+
+Implemented on 2026-12-03 as planned, in commits `RFD 1: …`. Differences
+from the text above:
+
+- **`cache_max_age` defaults to 30s and must be at least 1s.** Signature
+  `expires` is `created + cache_max_age`, and httpsign only adds `expires`
+  for a positive whole number of seconds.
+- **Malformed queries get an unsigned `400`.** httpsign cannot build
+  `@query` from a query it cannot parse (e.g. `?subject=%zz`). All other
+  `/v0/features` responses, including other `400`s and `405`, are signed.
+  Clients never build such queries, and verification fails closed.
+- **Fixtures are one file**, `testdata/signed/fixtures.json`, with the JWKS
+  and each case's request, response, `now` and expected result. Their
+  `created`/`expires` change when regenerated, because httpsign always signs
+  with the real clock.
+- **Steps 3 and 4 were split differently.** Metrics landed with the HTTP
+  handler in step 3; step 4 is the `ffs` command.
+- **Extras not named above:** `.github/dependabot.yml` (Go modules and Docker
+  base images, weekly); the JWKS endpoint sends `Cache-Control: public,
+  max-age=300`; the CORS preflight answer is cached for 600s.
+- **Verified:** `go test -race ./...`; a WebCrypto (Node 24) check that
+  rebuilds the signature base by hand and reaches the expected result for
+  every fixture; a manual run of the binary with `openssl` keys, `ffs reload`
+  (accepted and rejected configs) and `/metrics`.
+- **Not verified:** the Docker image was not built (no Docker daemon access
+  in the implementation environment). The static build command it uses was
+  checked outside Docker.
