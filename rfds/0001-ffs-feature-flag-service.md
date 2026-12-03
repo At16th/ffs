@@ -379,3 +379,10 @@ from the text above:
   signed `405` on `/v0/features`, CORS preflight, and `path` labels from
   gin's matched route (`other` when none matched). Updated by Dependabot
   with the other Go modules.
+- **2026-12-03: command line uses cobra.** Following review, `cmd/ffs`
+  parses commands and flags with `github.com/spf13/cobra` v1.10.2 instead of
+  the standard `flag` package. Commands and flags are unchanged; the root
+  command still serves, so `ffs --config … --listen …` works. Exit codes:
+  0 success, 1 failure, 2 bad usage (unknown command, argument or flag).
+  `ffs help [command]` and `--help` come from cobra. Updated by Dependabot
+  with the other Go modules.

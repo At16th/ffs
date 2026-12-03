@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -22,15 +21,10 @@ import (
 
 	"github.com/At16th/ffs/internal/flags"
 	"github.com/At16th/ffs/internal/server"
+	"github.com/spf13/cobra"
 )
 
 const defaultPIDFile = "/tmp/ffs.pid"
-
-const usage = `usage:
-  ffs [serve] --config ffs.yaml --signing-key key.pem [--listen :8080]
-              [--public-key old.pub ...] [--pid-file /tmp/ffs.pid]
-  ffs reload [--pid-file /tmp/ffs.pid] [--timeout 5s]
-`
 
 // listening is called with the bound address once the server accepts
 // connections; tests use it to find a :0 port.
@@ -40,61 +34,104 @@ func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	cmd := "serve"
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		cmd, args = args[0], args[1:]
+// usageError marks bad flags or arguments; ffs exits 2 for these.
+type usageError struct{ error }
+
+func noArgs(_ *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return usageError{fmt.Errorf("unknown command or argument %q", args[0])}
 	}
-	var err error
-	switch cmd {
-	case "serve":
-		err = serve(ctx, args, stderr)
-	case "reload":
-		err = reload(args, stdout, stderr)
-	case "help":
-		fmt.Fprint(stdout, usage)
-		return 0
-	default:
-		fmt.Fprintf(stderr, "ffs: unknown command %q\n%s", cmd, usage)
-		return 2
-	}
-	if errors.Is(err, flag.ErrHelp) {
-		return 0
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "ffs %s: %v\n", cmd, err)
-		return 1
-	}
-	return 0
+	return nil
 }
 
-type multiFlag []string
+type serveOptions struct {
+	config, listen, signingKey, pidFile string
+	publicKeys                          []string
+}
 
-func (m *multiFlag) String() string     { return strings.Join(*m, ",") }
-func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
+func (o *serveOptions) bind(c *cobra.Command) {
+	f := c.Flags()
+	f.StringVar(&o.config, "config", "", "path to the YAML config (required)")
+	f.StringVar(&o.signingKey, "signing-key", "", "PEM PKCS#8 ed25519 private key (required)")
+	f.StringVar(&o.listen, "listen", ":8080", "address to listen on")
+	f.StringVar(&o.pidFile, "pid-file", defaultPIDFile, "where to write the PID for ffs reload")
+	f.StringArrayVar(&o.publicKeys, "public-key", nil, "extra PEM public key to publish in the JWKS (repeatable)")
+	c.MarkFlagRequired("config")
+	c.MarkFlagRequired("signing-key")
+}
 
-func serve(ctx context.Context, args []string, stderr io.Writer) error {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	configPath := fs.String("config", "", "path to the YAML config (required)")
-	listen := fs.String("listen", ":8080", "address to listen on")
-	keyPath := fs.String("signing-key", "", "PEM PKCS#8 ed25519 private key (required)")
-	pidPath := fs.String("pid-file", defaultPIDFile, "where to write the PID for `ffs reload`")
-	var pubPaths multiFlag
-	fs.Var(&pubPaths, "public-key", "extra PEM public key to publish in the JWKS (repeatable)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected arguments %v", fs.Args())
-	}
-	if *configPath == "" || *keyPath == "" {
-		return errors.New("--config and --signing-key are required")
-	}
+type reloadOptions struct {
+	pidFile string
+	timeout time.Duration
+}
 
+func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
+	// the root command serves too, so `ffs --config ... --listen ...` works
+	var rootServe, subServe serveOptions
+	root := &cobra.Command{
+		Use:           "ffs",
+		Short:         "Serve feature flags from a YAML file with signed responses",
+		Args:          noArgs,
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return serve(c.Context(), rootServe, stderr)
+		},
+	}
+	rootServe.bind(root)
+
+	serveCmd := &cobra.Command{
+		Use:   "serve",
+		Short: "Serve /v0/features (the default command)",
+		Args:  noArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return serve(c.Context(), subServe, stderr)
+		},
+	}
+	subServe.bind(serveCmd)
+
+	var ro reloadOptions
+	reloadCmd := &cobra.Command{
+		Use:   "reload",
+		Short: "Make the running ffs reload its config and wait for the result",
+		Args:  noArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return reload(ro, stdout)
+		},
+	}
+	reloadCmd.Flags().StringVar(&ro.pidFile, "pid-file", defaultPIDFile, "PID file written by ffs serve")
+	reloadCmd.Flags().DurationVar(&ro.timeout, "timeout", 5*time.Second, "how long to wait for the reload result")
+
+	root.AddCommand(serveCmd, reloadCmd)
+	root.CompletionOptions.DisableDefaultCmd = true
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	return root
+}
+
+// run executes the command line and returns the exit code: 0 on success,
+// 1 on failure, 2 on bad usage.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	root := newRootCmd(stdout, stderr)
+	root.SetArgs(args)
+	c, err := root.ExecuteContextC(ctx)
+	if err == nil {
+		return 0
+	}
+	fmt.Fprintf(stderr, "%s: %v\n", c.CommandPath(), err)
+	var ue usageError
+	if errors.As(err, &ue) {
+		fmt.Fprintf(stderr, "\n%s", c.UsageString())
+		return 2
+	}
+	return 1
+}
+
+func serve(ctx context.Context, o serveOptions, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 
-	srv, err := newServer(*configPath, *keyPath, pubPaths, log)
+	srv, err := newServer(o.config, o.signingKey, o.publicKeys, log)
 	if err != nil {
 		return err
 	}
@@ -106,17 +143,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := claimPIDFile(*pidPath); err != nil {
+	if err := claimPIDFile(o.pidFile); err != nil {
 		return err
 	}
-	defer releasePIDFile(*pidPath)
-	statusPath := *pidPath + ".status"
+	defer releasePIDFile(o.pidFile)
+	statusPath := o.pidFile + ".status"
 	seq := 0
 	if err := writeStatus(statusPath, reloadStatus{Seq: seq, Result: "success", Version: srv.Config().Version}); err != nil {
 		return err
 	}
 
-	ln, err := net.Listen("tcp", *listen)
+	ln, err := net.Listen("tcp", o.listen)
 	if err != nil {
 		return err
 	}
@@ -133,7 +170,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		case <-usr1:
 			seq++
 			st := reloadStatus{Seq: seq, Result: "success"}
-			cfg, err := srv.Reload(*configPath)
+			cfg, err := srv.Reload(o.config)
 			st.Version = cfg.Version
 			if err != nil {
 				st.Result, st.Error = "failure", err.Error()
@@ -249,22 +286,15 @@ func releasePIDFile(path string) {
 	}
 }
 
-func reload(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("reload", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	pidPath := fs.String("pid-file", defaultPIDFile, "PID file written by `ffs serve`")
-	timeout := fs.Duration("timeout", 5*time.Second, "how long to wait for the reload result")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	pid, err := readPID(*pidPath)
+func reload(o reloadOptions, stdout io.Writer) error {
+	pid, err := readPID(o.pidFile)
 	if err != nil {
 		return fmt.Errorf("is ffs running? %w", err)
 	}
 	if !alive(pid) {
-		return fmt.Errorf("PID %d from %s is not running", pid, *pidPath)
+		return fmt.Errorf("PID %d from %s is not running", pid, o.pidFile)
 	}
-	statusPath := *pidPath + ".status"
+	statusPath := o.pidFile + ".status"
 	before := -1
 	if st, err := readStatus(statusPath); err == nil {
 		before = st.Seq
@@ -272,7 +302,7 @@ func reload(args []string, stdout, stderr io.Writer) error {
 	if err := syscall.Kill(pid, syscall.SIGUSR1); err != nil {
 		return fmt.Errorf("signalling PID %d: %w", pid, err)
 	}
-	deadline := time.Now().Add(*timeout)
+	deadline := time.Now().Add(o.timeout)
 	for time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 		st, err := readStatus(statusPath)
@@ -285,7 +315,7 @@ func reload(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "reloaded: config version %s\n", st.Version)
 		return nil
 	}
-	return fmt.Errorf("no reload result from PID %d within %s", pid, *timeout)
+	return fmt.Errorf("no reload result from PID %d within %s", pid, o.timeout)
 }
 
 func loadConfig(path string) (*flags.Config, error) {

@@ -263,8 +263,47 @@ func TestReloadWithoutServer(t *testing.T) {
 	}
 }
 
-func TestUnknownCommand(t *testing.T) {
-	if code := run(context.Background(), []string{"frobnicate"}, io.Discard, io.Discard); code != 2 {
+func TestUsage(t *testing.T) {
+	cases := []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"frobnicate"}, 2, `unknown command or argument "frobnicate"`},
+		{[]string{"--nope"}, 2, "unknown flag: --nope"},
+		{[]string{"reload", "--timeout", "soon"}, 2, "invalid argument"},
+		{[]string{"serve", "--config", "x.yaml"}, 1, `required flag(s) "signing-key" not set`},
+		{[]string{"--help"}, 0, "reload"},
+		{[]string{"help", "reload"}, 0, "--timeout"},
+	}
+	for _, c := range cases {
+		var out bytes.Buffer
+		if code := run(context.Background(), c.args, &out, &out); code != c.code || !strings.Contains(out.String(), c.want) {
+			t.Errorf("%v: exit %d (want %d), output:\n%s", c.args, code, c.code, out.String())
+		}
+	}
+}
+
+func TestServeSubcommand(t *testing.T) {
+	e := newEnv(t)
+	addrCh := make(chan string, 1)
+	listening = func(a string) { addrCh <- a }
+	t.Cleanup(func() { listening = func(string) {} })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"serve", "--config", e.config, "--listen", "127.0.0.1:0", "--signing-key", e.key, "--pid-file", e.pid}, io.Discard, io.Discard)
+	}()
+	select {
+	case a := <-addrCh:
+		if res, _, _ := get(t, "http://"+a+"/healthz"); res.StatusCode != 200 {
+			t.Errorf("healthz %d", res.StatusCode)
+		}
+	case code := <-done:
+		t.Fatalf("serve exited with %d", code)
+	}
+	cancel()
+	if code := <-done; code != 0 {
 		t.Errorf("exit %d", code)
 	}
 }
