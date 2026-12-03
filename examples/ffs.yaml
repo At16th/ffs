@@ -1,0 +1,37 @@
+ffs:
+  version: 0
+  salt: "change-me-to-a-random-string"
+  cache_max_age: 30s
+  cors_origins: ["https://app.example.com"]
+
+features:
+  use_v2_layout:
+    enabled: true
+    rolledout: 2026-11-01T00:00:00Z
+    description: "New grid layout"
+    owner: "web-team"
+    expires: 2027-03-01
+
+  use_palm_reader:
+    enabled: true
+    rolledout: 2026-12-01T00:00:00Z
+    description: "Palm reader onboarding step"
+    owner: "growth-team"
+    rules:
+      - attr: country
+        in: [IN, US]
+      - attr: app_version
+        semver_gte: 4.2.0
+    rollout:
+      ramp: { from: 0, to: 100, start: 2026-12-01, end: 2026-12-15 }
+    variants:
+      control: 50
+      treatment: 50
+
+  new_checkout:
+    enabled: true
+    rolledout: 2027-01-15T00:00:00Z
+    description: "Single-page checkout"
+    owner: "payments-team"
+    rollout:
+      percentage: 25

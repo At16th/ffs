@@ -1,0 +1,21 @@
+# local deployment for testing; see DEVELOPMENT.md
+name: ffs
+
+services:
+  ffs:
+    build: .
+    image: ffs:dev
+    # run as the host user so the 0600 dev key is readable; `make up` sets these
+    user: "${FFS_UID:-65532}:${FFS_GID:-65532}"
+    command:
+      - serve
+      - --config=/etc/ffs/ffs.yaml
+      - --signing-key=/run/secrets/ffs.pem
+      - --listen=:8080
+    ports:
+      - "127.0.0.1:${FFS_PORT:-8080}:8080"
+    volumes:
+      # directories, not files, so edits that replace the file are seen
+      - ./dev/config:/etc/ffs:ro
+      - ./dev/keys:/run/secrets:ro
+    restart: unless-stopped
