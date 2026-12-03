@@ -125,6 +125,13 @@ func reloadCmd(e env) (int, string) {
 	return code, out.String()
 }
 
+// run executes the command line in-process, as main does with os.Args.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	root := newRootCmd(stdout, stderr)
+	root.SetArgs(args)
+	return exitCode(root.ExecuteContextC(ctx))
+}
+
 func TestIntegration(t *testing.T) {
 	e := newEnv(t)
 	base, stop := start(t, e)

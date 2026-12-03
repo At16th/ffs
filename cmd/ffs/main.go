@@ -33,7 +33,7 @@ var listening = func(addr string) {}
 
 func main() {
 	gin.SetMode(gin.ReleaseMode)
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(exitCode(newRootCmd(os.Stdout, os.Stderr).ExecuteC()))
 }
 
 // usageError marks bad flags or arguments; ffs exits 2 for these.
@@ -112,19 +112,16 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	return root
 }
 
-// run executes the command line and returns the exit code: 0 on success,
-// 1 on failure, 2 on bad usage.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	root := newRootCmd(stdout, stderr)
-	root.SetArgs(args)
-	c, err := root.ExecuteContextC(ctx)
+// exitCode reports a command's error and maps it to the exit code:
+// 0 on success, 1 on failure, 2 on bad usage.
+func exitCode(c *cobra.Command, err error) int {
 	if err == nil {
 		return 0
 	}
-	fmt.Fprintf(stderr, "%s: %v\n", c.CommandPath(), err)
+	fmt.Fprintf(c.ErrOrStderr(), "%s: %v\n", c.CommandPath(), err)
 	var ue usageError
 	if errors.As(err, &ue) {
-		fmt.Fprintf(stderr, "\n%s", c.UsageString())
+		fmt.Fprintf(c.ErrOrStderr(), "\n%s", c.UsageString())
 		return 2
 	}
 	return 1
