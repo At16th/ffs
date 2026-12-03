@@ -383,6 +383,7 @@ from the text above:
   parses commands and flags with `github.com/spf13/cobra` v1.10.2 instead of
   the standard `flag` package. Commands and flags are unchanged; the root
   command still serves, so `ffs --config … --listen …` works. Exit codes:
-  0 success, 1 failure, 2 bad usage (unknown command, argument or flag).
+  0 success, 1 failure (including an unknown command, rejected by
+  `cobra.NoArgs`), 2 bad flags.
   `ffs help [command]` and `--help` come from cobra. Updated by Dependabot
   with the other Go modules.

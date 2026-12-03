@@ -36,15 +36,8 @@ func main() {
 	os.Exit(exitCode(newRootCmd(os.Stdout, os.Stderr).ExecuteC()))
 }
 
-// usageError marks bad flags or arguments; ffs exits 2 for these.
+// usageError marks bad flags; ffs exits 2 for these.
 type usageError struct{ error }
-
-func noArgs(_ *cobra.Command, args []string) error {
-	if len(args) > 0 {
-		return usageError{fmt.Errorf("unknown command or argument %q", args[0])}
-	}
-	return nil
-}
 
 type serveOptions struct {
 	config, listen, signingKey, pidFile string
@@ -73,7 +66,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "ffs",
 		Short:         "Serve feature flags from a YAML file with signed responses",
-		Args:          noArgs,
+		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -85,7 +78,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	serveCmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Serve /v0/features (the default command)",
-		Args:  noArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			return serve(c.Context(), subServe, stderr)
 		},
@@ -96,7 +89,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	reloadCmd := &cobra.Command{
 		Use:   "reload",
 		Short: "Make the running ffs reload its config and wait for the result",
-		Args:  noArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			return reload(ro, stdout)
 		},

@@ -274,7 +274,7 @@ func TestUsage(t *testing.T) {
 		code int
 		want string
 	}{
-		{[]string{"frobnicate"}, 2, `unknown command or argument "frobnicate"`},
+		{[]string{"frobnicate"}, 1, `unknown command "frobnicate" for "ffs"`},
 		{[]string{"--nope"}, 2, "unknown flag: --nope"},
 		{[]string{"reload", "--timeout", "soon"}, 2, "invalid argument"},
 		{[]string{"serve", "--config", "x.yaml"}, 1, `required flag(s) "signing-key" not set`},
