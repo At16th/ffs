@@ -47,9 +47,14 @@ make logs
 make down
 ```
 
+The compose targets run `docker compose` through `sudo`; use
+`make up SUDO=` if your user can reach the Docker daemon directly.
+
 Compose mounts `dev/config/` and `dev/keys/` read-only. It runs the
-container as your user (`FFS_UID`/`FFS_GID`, set by the Makefile) so the
-`0600` key stays readable. Without `make`, export those yourself or the
+container as your user (`FFS_UID`/`FFS_GID`) so the `0600` key stays
+readable. The Makefile passes these through `sudo env …`, because `sudo`
+drops the caller's environment. Without `make`, set them yourself, e.g.
+`sudo env FFS_UID=$(id -u) FFS_GID=$(id -g) docker compose up`, or the
 container runs as distroless `nonroot` (65532) and cannot read the key.
 
 ffs does not watch its config. Edits take effect only after a reload

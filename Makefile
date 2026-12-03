@@ -4,10 +4,10 @@ DEV_KEY    := dev/keys/ffs.pem
 PID_FILE   := /tmp/ffs-dev.pid
 URL        := http://127.0.0.1:$(PORT)
 
-# compose runs the container as the host user so it can read the 0600 dev key
-export FFS_UID  := $(shell id -u)
-export FFS_GID  := $(shell id -g)
-export FFS_PORT := $(PORT)
+# compose runs the container as the host user so it can read the 0600 dev key.
+# sudo drops the caller's environment, so the values go through env explicitly.
+SUDO    ?= sudo
+COMPOSE := $(SUDO) env FFS_UID=$(shell id -u) FFS_GID=$(shell id -g) FFS_PORT=$(PORT) docker compose
 
 .DEFAULT_GOAL := help
 
@@ -55,19 +55,19 @@ run-reload: ## reload the config of `make run`
 
 .PHONY: up
 up: $(DEV_KEY) ## build the image and start it with compose
-	docker compose up --build --detach
+	$(COMPOSE) up --build --detach
 
 .PHONY: down
 down: ## stop the compose deployment
-	docker compose down
+	$(COMPOSE) down
 
 .PHONY: logs
 logs: ## follow the compose logs
-	docker compose logs --follow ffs
+	$(COMPOSE) logs --follow ffs
 
 .PHONY: reload
 reload: ## reload the config inside the compose container
-	docker compose exec ffs /ffs reload
+	$(COMPOSE) exec ffs /ffs reload
 
 .PHONY: try
 try: ## call the running ffs (make run or make up) with sample queries
