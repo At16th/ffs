@@ -21,6 +21,7 @@ import (
 
 	"github.com/At16th/ffs/internal/flags"
 	"github.com/At16th/ffs/internal/server"
+	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
 )
 
@@ -31,6 +32,7 @@ const defaultPIDFile = "/tmp/ffs.pid"
 var listening = func(addr string) {}
 
 func main() {
+	gin.SetMode(gin.ReleaseMode)
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 

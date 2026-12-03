@@ -88,7 +88,6 @@ func (s *Server) Reload(path string) (*flags.Config, error) {
 
 // Handler returns the HTTP handler for all ffs endpoints.
 func (s *Server) Handler() http.Handler {
-	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), s.instrument)
 	// Any, so the handlers answer OPTIONS preflight and a signed 405 themselves

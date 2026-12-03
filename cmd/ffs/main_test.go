@@ -15,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/At16th/ffs/internal/server"
 )
 
 const configV1 = `
@@ -137,7 +135,7 @@ func TestIntegration(t *testing.T) {
 	}
 
 	_, _, jwksBody := get(t, base+"/.well-known/ffs-keys")
-	keys, err := server.ParseJWKSet(jwksBody)
+	keys, err := parseJWKS(jwksBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +144,7 @@ func TestIntegration(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("status %d: %s", res.StatusCode, body)
 	}
-	if err := server.Verify(res, req, body, keys, server.VerifyOptions{}); err != nil {
+	if err := verify(res, req, body, keys); err != nil {
 		t.Fatalf("signature: %v", err)
 	}
 	var got struct {

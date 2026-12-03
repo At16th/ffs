@@ -5,9 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"os"
 )
@@ -95,27 +93,4 @@ func NewJWKSet(pubs ...ed25519.PublicKey) JWKSet {
 		})
 	}
 	return set
-}
-
-// ParseJWKSet returns the Ed25519 keys of a JWKS by key id.
-func ParseJWKSet(b []byte) (map[string]ed25519.PublicKey, error) {
-	var set JWKSet
-	if err := json.Unmarshal(b, &set); err != nil {
-		return nil, err
-	}
-	out := map[string]ed25519.PublicKey{}
-	for _, k := range set.Keys {
-		if k.Kty != "OKP" || k.Crv != "Ed25519" {
-			continue
-		}
-		x, err := base64.RawURLEncoding.DecodeString(k.X)
-		if err != nil || len(x) != ed25519.PublicKeySize {
-			return nil, fmt.Errorf("key %q: bad x", k.Kid)
-		}
-		out[k.Kid] = ed25519.PublicKey(x)
-	}
-	if len(out) == 0 {
-		return nil, errors.New("no Ed25519 keys")
-	}
-	return out, nil
 }
